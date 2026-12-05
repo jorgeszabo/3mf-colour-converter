@@ -5,6 +5,7 @@ const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const { isDeepStrictEqual } = require('node:util');
 const C = require('./converter');
+const R = require('./roll-overrides.cjs');
 
 const PROCESS_KEYS = new Set(['layer_height', 'first_layer_height', 'perimeters', 'fill_density', 'fill_pattern', 'top_solid_layers', 'bottom_solid_layers', 'top_solid_min_thickness', 'bottom_solid_min_thickness', 'brim_width', 'brim_type', 'brim_separation', 'support_material', 'support_material_auto', 'support_material_threshold', 'support_material_style', 'support_material_pattern', 'support_material_spacing', 'support_material_contact_distance', 'support_material_bottom_contact_distance', 'support_material_interface_layers', 'support_material_interface_spacing', 'raft_layers', 'ironing', 'ironing_type', 'seam_position', 'fuzzy_skin', 'fuzzy_skin_thickness', 'fuzzy_skin_point_dist']);
 
@@ -94,8 +95,18 @@ function plan(model, data, options = {}) {
     if (!Number.isInteger(config.infillTool) || !assignments.some((a) => a.tool === config.infillTool)) throw new Error('config.infillTool must be a mapped physical tool.');
     for (const key of ['infill_extruder', 'solid_infill_extruder', 'perimeter_extruder', 'bed_temperature_extruder']) printer.project3.configuration.print_settings[key] = config.infillTool;
   }
+  const rollOverrides = R.rollIds(config).map(([slot, id]) => {
+    const tool = Number(slot);
+    const roll = options.rolls?.[slot];
+    const preset = printer.profiles[tool - 1];
+    if (!roll || roll.id !== id) throw new Error(`Could not resolve Spoolman roll #${id} for T${tool}.`);
+    if (!preset) throw new Error(`Choose a base filament preset for T${tool} before selecting roll #${id}.`);
+    const values = R.appliedValues(roll, preset, printer.project3.configuration.filament_settings);
+    printer.profiles[tool - 1] = { ...preset, filament: { ...preset.filament, ...values } };
+    return { tool, spool: id, filament: roll.name, basePreset: preset.material.name, values, updatedAt: roll.updatedAt };
+  });
   const changes = C.settingsChanges(model, printer, map);
-  return { printer, map, report: { source: summary(model), target: { slicer: data.slicerVersion, vendorVersion: data.vendorVersion, printer: data.printerName, toolCount: 8, nozzle: '0.4 HF', activeTools: [...new Set(assignments.map((a) => a.tool))], processPreset: printer.project3.preset.print.name, layerHeight: printer.project3.configuration.print_settings.layer_height }, assignments, preservedProcess: preserved, settingsChanges: changes, selectedBed: model.selectedBed || null, validation: { passed: false, reason: 'Not yet validated' } } };
+  return { printer, map, report: { source: summary(model), target: { slicer: data.slicerVersion, vendorVersion: data.vendorVersion, printer: data.printerName, toolCount: 8, nozzle: '0.4 HF', activeTools: [...new Set(assignments.map((a) => a.tool))], processPreset: printer.project3.preset.print.name, layerHeight: printer.project3.configuration.print_settings.layer_height }, assignments, preservedProcess: preserved, settingsChanges: changes, rollOverrides, selectedBed: model.selectedBed || null, validation: { passed: false, reason: 'Not yet validated' } } };
 }
 
 function assertHardware(group) {
@@ -112,7 +123,7 @@ function runSlicer(slicer, args, logPath) {
   return log;
 }
 
-async function validate(file, slicer, directory) {
+async function validate(file, slicer, directory, expectedRollOverrides = []) {
   fs.mkdirSync(directory, { recursive: true });
   const versionRun = spawnSync(slicer, ['--version'], { encoding: 'utf8' });
   const version = ((versionRun.stdout || '') + (versionRun.stderr || '')).trim();
@@ -148,7 +159,16 @@ async function validate(file, slicer, directory) {
     if (!fs.existsSync(native)) throw new Error('PrusaSlicer did not export the reopened project.');
     const nativeZip = await C.readZip(fs.readFileSync(native));
     const nativeProject = JSON.parse(await nativeZip.get('Metadata/PrusaSlicer3_project.json').text());
-    assertHardware(nativeProject.config_containers[0]);
+    const reopenedGroup = nativeProject.config_containers[0];
+    assertHardware(reopenedGroup);
+    for (const { tool, spool, values } of expectedRollOverrides) {
+      for (const [key, value] of Object.entries(values)) {
+        const actual = reopenedGroup.configuration.filament_settings[key]?.[tool - 1];
+        if (!Number.isFinite(actual) || Math.abs(actual - value) > 1e-6) {
+          throw new Error(`PrusaSlicer changed ${key} for T${tool} (Spoolman #${spool}) on reopen.`);
+        }
+      }
+    }
     const reloaded = await C.load3mf(fs.readFileSync(native));
     if (C.usage(reloaded).paintedTriangles !== C.usage(model).paintedTriangles) throw new Error('Painting changed during native reopen.');
     if (summary(reloaded).disabledInstances !== summary(model).disabledInstances) throw new Error('Disabled instances changed during native reopen.');
@@ -175,7 +195,7 @@ async function validate(file, slicer, directory) {
     if (text.startsWith('GCDE') || !text.includes('G427') || /^EXCLUDE_E_(START|END)\s*$/m.test(text)) throw new Error('Unexpected INDX G-code; check current printer presets.');
     fs.copyFileSync(native, path.join(directory, 'reopened.3mf'));
     fs.copyFileSync(gcode, path.join(directory, 'sliced.gcode'));
-    return { passed: true, slicer: version, hardware: 'CORE One INDX 8T / 8 x 0.4 HF', reopen: true, slice: true, gcode: path.join(directory, 'sliced.gcode'), warnings: log.split('\n').filter((l) => /warning|error/i.test(l)), physicalPrint: false };
+    return { passed: true, slicer: version, hardware: 'CORE One INDX 8T / 8 x 0.4 HF', reopen: true, slice: true, rollOverrides: expectedRollOverrides, gcode: path.join(directory, 'sliced.gcode'), warnings: log.split('\n').filter((l) => /warning|error/i.test(l)), physicalPrint: false };
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 }
 

@@ -7,6 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const C = require('../converter');
 const W = require('../workflow.cjs');
+const R = require('../roll-overrides.cjs');
 const data = require('../indx-profiles');
 const printer = () => ({ project3: structuredClone(data.group), format: 3, extruders: 8 });
 const tetra = '<mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/><vertex x="0" y="0" z="1"/></vertices><triangles><triangle v1="0" v2="2" v3="1" paint_color="4"/><triangle v1="0" v2="1" v3="3"/><triangle v1="0" v2="3" v3="2"/><triangle v1="1" v2="2" v3="3"/></triangles></mesh>';
@@ -72,6 +73,36 @@ test('refuses implicit colour merges and out-of-range tools', async () => {
   await assert.rejects(reload(m, 'prusa', { printer: printer() }, [0, 1, 1]), /merg/);
   await assert.rejects(reload(m, 'prusa', { printer: printer() }, [0, 9, 2]), /Invalid target/);
   await reload(m, 'prusa', { printer: printer(), allowColorMerge: true }, [0, 1, 1]);
+});
+
+test('tested parameters apply only to the selected roll and retain the base preset', async () => {
+  const model = await load();
+  const material = Object.keys(data.materials).find((name) => /^Generic PLA\s*@/.test(name));
+  const original = data.materials[material].filament.temperature;
+  const overrides = { temperature: original + 4, first_layer_bed_temperature: 65, extrusion_multiplier: 0.977 };
+  const spool = {
+    id: 42, filament: { name: 'Tested PLA', material: 'PLA' },
+    extra: { filament_library_tested_parameters: JSON.stringify(JSON.stringify({
+      version: 1, printer: 'COREONE_INDX', nozzle_diameter: 0.4, high_flow: true, values: overrides
+    })) }
+  };
+  const roll = R.decodeRoll(spool);
+  const options = { material, config: { map: { 1: 3 }, rolls: { 3: 42 } }, rolls: { 3: roll } };
+  const planned = W.plan(model, data, options);
+  assert.equal(planned.report.rollOverrides[0].tool, 3);
+  assert.deepEqual(planned.report.rollOverrides[0].values, overrides);
+  const output = await C.convert(model, 'prusa', planned.map, null, { printer: planned.printer });
+  const zip = await C.readZip(new Uint8Array(await output.arrayBuffer()));
+  const project = JSON.parse(await zip.get('Metadata/PrusaSlicer3_project.json').text());
+  const settings = project.config_containers[0].configuration.filament_settings;
+  for (const [key, value] of Object.entries(overrides)) {
+    assert.equal(settings[key][2], value);
+    assert.equal(settings[key][0], data.group.configuration.filament_settings[key][0]);
+  }
+  assert.equal(data.materials[material].filament.temperature, original);
+  assert.throws(() => W.plan(model, data, { ...options, rolls: { 3: { ...roll, type: 'PETG' } } }), /compatible base preset/);
+  assert.throws(() => R.rollIds({ rolls: { 3: 42, 4: 42 } }), /only be selected for one tool/);
+  assert.throws(() => R.decodeRoll({ ...spool, extra: { filament_library_tested_parameters: '"false"' } }), /unreadable/);
 });
 
 test('Bambu multi-plate files require selection and retain only selected instances', async () => {

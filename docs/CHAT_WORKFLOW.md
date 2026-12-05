@@ -65,6 +65,33 @@ for otherwise unused slots are retained, for example PETG in tool 8 for support
 interfaces. They do not add that slot to model paint or the reported active
 model tools; support settings must still be configured deliberately.
 
+### Tested settings for a physical roll
+
+In Filament Library, open a Spoolman roll, choose **Overrides**, and save the
+values you tested on the CORE One INDX with a 0.4 mm HF nozzle. Blank fields
+inherit the selected preset. Connect manufacturer guidance stays on the
+filament record.
+
+To use those settings, add `"rolls": {"3": 72}` to the conversion mapping to
+select Spoolman roll 72 on physical tool T3. Select a compatible base preset
+and review `rollOverrides` in the plan. The converter needs `SPOOLMAN_URL`
+or `--spoolman-url` for requests that select a roll. For a bearer-protected
+server, supply `SPOOLMAN_API_TOKEN` through the environment. Conversion checks
+the exact entered settings for the selected tool after native reopen.
+
+To export an importable child profile for that roll:
+
+```sh
+node cli.cjs roll-profile 72 --material 'EXACT PRESET NAME FROM profiles' \
+  --output .local/Filament-Roll-72.yaml
+```
+
+The profile inherits from its selected base. Profile export needs at least one
+tested value. A conversion with a selected roll and no saved values uses that
+roll's base preset and reports an empty set of overrides. Temperature overrides
+apply to the selected tool's filament settings. In multi-tool prints the
+print's bed-temperature tool still controls the shared bed.
+
 ## Validation and outputs
 
 Convert writes a JSON sidecar report and a `.validation` directory with native
