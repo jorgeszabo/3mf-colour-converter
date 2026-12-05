@@ -47,8 +47,9 @@ function decodeRoll(spool) {
       }
     }
   }
+  const buildPlate = typeof record?.build_plate === 'string' ? record.build_plate.replace(/\p{Cc}+/gu, ' ').trim() : '';
   return { id: spool.id, name: spool.filament.name ?? '', type: spool.filament.material,
-    values: record?.values ?? {}, updatedAt: record?.updated_at ?? null };
+    values: record?.values ?? {}, buildPlate: buildPlate || null, updatedAt: record?.updated_at ?? null };
 }
 
 async function fetchRoll(base, id) {
@@ -130,6 +131,7 @@ function preview(profiles, rollOverrides) {
     const roll = rollOverrides.find(entry => entry.tool === tool);
     const heading = roll ? `T${tool} · Spool #${roll.spool}${roll.filament ? ' · ' + roll.filament : ''}` : `T${tool} · Base preset only`;
     const lines = [heading, `  Base preset: ${preset.material.name}`];
+    if (roll?.buildPlate) lines.push(`  Tested on build plate: ${roll.buildPlate}`);
     if (roll?.changes.length) {
       for (const { label, from, to, unit } of roll.changes) {
         lines.push(`  ${label}: ${from ?? 'unset'} → ${to} ${unit}`);

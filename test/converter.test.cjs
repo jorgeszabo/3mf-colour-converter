@@ -84,21 +84,28 @@ test('tested parameters apply only to the selected roll and retain the base pres
   const spool = {
     id: 42, filament: { name: 'Tested PLA', material: 'PLA' },
     extra: { filament_library_tested_parameters: JSON.stringify(JSON.stringify({
-      version: 1, printer: 'COREONE_INDX', nozzle_diameter: 0.4, high_flow: true, values: overrides
+      version: 1, printer: 'COREONE_INDX', nozzle_diameter: 0.4, high_flow: true, values: overrides, build_plate: 'Satin'
     })) }
   };
   const roll = R.decodeRoll(spool);
   const options = { material, config: { map: { 1: 3 }, rolls: { 3: 42 } }, rolls: { 3: roll } };
   const planned = W.plan(model, data, options);
   assert.equal(planned.report.rollOverrides[0].tool, 3);
+  assert.equal(planned.report.rollOverrides[0].buildPlate, 'Satin');
   assert.deepEqual(planned.report.rollOverrides[0].values, overrides);
   const changes = planned.report.rollOverrides[0].changes;
   assert.deepEqual(changes.map(({ setting }) => setting), ['temperature', 'first_layer_bed_temperature', 'extrusion_multiplier']);
   assert.deepEqual(changes[0], { setting: 'temperature', label: 'Nozzle', unit: '°C', from: original, to: original + 4 });
   const preview = R.preview(planned.printer.profiles, planned.report.rollOverrides);
   assert.match(preview, /^T3 · Spool #42 · Tested PLA\n/);
+  assert.match(preview, /Tested on build plate: Satin/);
   assert.ok(preview.includes(`Nozzle: ${original} → ${original + 4} °C`));
   assert.ok(!preview.includes('\n  Bed:'));
+  const legacy = { ...spool };
+  const record = JSON.parse(JSON.parse(spool.extra.filament_library_tested_parameters));
+  delete record.build_plate;
+  legacy.extra = { filament_library_tested_parameters: JSON.stringify(JSON.stringify(record)) };
+  assert.equal(R.decodeRoll(legacy).buildPlate, null);
   const output = await C.convert(model, 'prusa', planned.map, null, { printer: planned.printer });
   const zip = await C.readZip(new Uint8Array(await output.arrayBuffer()));
   const project = JSON.parse(await zip.get('Metadata/PrusaSlicer3_project.json').text());
