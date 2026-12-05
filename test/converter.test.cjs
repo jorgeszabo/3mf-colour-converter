@@ -78,8 +78,9 @@ test('refuses implicit colour merges and out-of-range tools', async () => {
 test('tested parameters apply only to the selected roll and retain the base preset', async () => {
   const model = await load();
   const material = Object.keys(data.materials).find((name) => /^Generic PLA\s*@/.test(name));
-  const original = data.materials[material].filament.temperature;
-  const overrides = { temperature: original + 4, first_layer_bed_temperature: 65, extrusion_multiplier: 0.977 };
+  const base = data.materials[material].filament;
+  const original = base.temperature;
+  const overrides = { temperature: original + 4, first_layer_bed_temperature: 65, extrusion_multiplier: 0.977, bed_temperature: base.bed_temperature };
   const spool = {
     id: 42, filament: { name: 'Tested PLA', material: 'PLA' },
     extra: { filament_library_tested_parameters: JSON.stringify(JSON.stringify({
@@ -91,6 +92,13 @@ test('tested parameters apply only to the selected roll and retain the base pres
   const planned = W.plan(model, data, options);
   assert.equal(planned.report.rollOverrides[0].tool, 3);
   assert.deepEqual(planned.report.rollOverrides[0].values, overrides);
+  const changes = planned.report.rollOverrides[0].changes;
+  assert.deepEqual(changes.map(({ setting }) => setting), ['temperature', 'first_layer_bed_temperature', 'extrusion_multiplier']);
+  assert.deepEqual(changes[0], { setting: 'temperature', label: 'Nozzle', unit: '°C', from: original, to: original + 4 });
+  const preview = R.preview(planned.printer.profiles, planned.report.rollOverrides);
+  assert.match(preview, /^T3 · Spool #42 · Tested PLA\n/);
+  assert.ok(preview.includes(`Nozzle: ${original} → ${original + 4} °C`));
+  assert.ok(!preview.includes('\n  Bed:'));
   const output = await C.convert(model, 'prusa', planned.map, null, { printer: planned.printer });
   const zip = await C.readZip(new Uint8Array(await output.arrayBuffer()));
   const project = JSON.parse(await zip.get('Metadata/PrusaSlicer3_project.json').text());

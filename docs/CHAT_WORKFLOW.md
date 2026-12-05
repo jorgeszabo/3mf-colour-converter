@@ -73,11 +73,19 @@ inherit the selected preset. Connect manufacturer guidance stays on the
 filament record.
 
 To use those settings, add `"rolls": {"3": 72}` to the conversion mapping to
-select Spoolman roll 72 on physical tool T3. Select a compatible base preset
-and review `rollOverrides` in the plan. The converter needs `SPOOLMAN_URL`
+select Spoolman roll 72 on physical tool T3. Select a compatible base preset.
+Run `plan --preview` to show the tool, roll, base preset and changed values
+before generating the 3MF. Add `--report FILE` to retain the full JSON plan,
+including `rollOverrides`. The converter reads the current roll settings again
+when generating the file and records the values used in the conversion report.
+The converter needs `SPOOLMAN_URL`
 or `--spoolman-url` for requests that select a roll. For a bearer-protected
 server, supply `SPOOLMAN_API_TOKEN` through the environment. Conversion checks
 the exact entered settings for the selected tool after native reopen.
+
+```sh
+node cli.cjs plan /path/to/source.3mf --config mapping.json --preview --report .local/plan.json
+```
 
 To export an importable child profile for that roll:
 

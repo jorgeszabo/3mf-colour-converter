@@ -11,6 +11,8 @@ for the concrete commands. The default target is Prusa CORE One INDX 8T, eight
 - Review `plan` JSON. Choose current materials and deliberate source-to-tool
   mappings. Never merge colours without the user's intent. Keep one active tool
   for a single-material part unless the source uses another deliberate slot.
+  When selecting Spoolman rolls, use `plan --preview` to show the roll, base
+  preset and changed settings per tool before generating the 3MF.
 - Common Prusa process choices are retained. Other overrides are reported as
   replaced/not transferred. Review them and resolve any important loss before
   passing `--accept-settings-changes`; this CLI flag records an agent's review

@@ -14,14 +14,15 @@ async function main(args) {
     output: { type: 'string', short: 'o' }, bed: { type: 'string' }, material: { type: 'string' }, config: { type: 'string' },
     report: { type: 'string' }, slicer: { type: 'string' }, mode: { type: 'string' }, beds: { type: 'string' }, 'accept-settings-changes': { type: 'boolean' },
     'allow-color-merge': { type: 'boolean' }, 'target-process': { type: 'boolean' }, 'spoolman-url': { type: 'string' },
-    force: { type: 'boolean' }, help: { type: 'boolean' }
+    preview: { type: 'boolean' }, force: { type: 'boolean' }, help: { type: 'boolean' }
   } });
   const [command, input] = positionals;
   if (v.help || !command) {
-    console.log('3mf-chat: inspect FILE | plan FILE | convert FILE -o OUTPUT.3mf | validate FILE | profiles\n          optimize NATIVE.3mf [...] --mode speed|fewer-beds -o OUTPUT.3mf\n          roll-profile ROLL_ID --material PRESET -o OUTPUT.yaml\nOptions: --bed N --beds 1,2,... --material PRESET --config mapping.json --accept-settings-changes\n         --allow-color-merge --target-process --report FILE --slicer PATH --spoolman-url URL --force\nConvert/optimize always reopen and slice in alpha15 before publishing. No printing or uploads.');
+    console.log('3mf-chat: inspect FILE | plan FILE [--preview] | convert FILE -o OUTPUT.3mf | validate FILE | profiles\n          optimize NATIVE.3mf [...] --mode speed|fewer-beds -o OUTPUT.3mf\n          roll-profile ROLL_ID --material PRESET -o OUTPUT.yaml\nOptions: --bed N --beds 1,2,... --material PRESET --config mapping.json --accept-settings-changes\n         --allow-color-merge --target-process --report FILE --slicer PATH --spoolman-url URL --force\nConvert/optimize always reopen and slice in alpha15 before publishing. No printing or uploads.');
     return;
   }
   if (!['profiles', 'inspect', 'plan', 'convert', 'validate', 'optimize', 'roll-profile'].includes(command)) throw new Error('Unknown command: ' + command);
+  if (v.preview && command !== 'plan') throw new Error('Use --preview with plan.');
   const data = require('./indx-profiles');
   if (command === 'profiles') { console.log(JSON.stringify({ slicer: data.slicerVersion, vendorVersion: data.vendorVersion, printer: data.printerName, materials: Object.keys(data.materials) }, null, 2)); return; }
   const spoolman = v['spoolman-url'] || process.env.SPOOLMAN_URL;
@@ -65,7 +66,12 @@ async function main(args) {
   p.report.sourceFile = file;
   p.report.sourceSha256 = createHash('sha256').update(source).digest('hex');
   const print = () => console.log(JSON.stringify(p.report, null, 2));
-  if (command === 'plan') { if (v.report) fs.writeFileSync(v.report, JSON.stringify(p.report, null, 2)); print(); return; }
+  if (command === 'plan') {
+    if (v.report) fs.writeFileSync(v.report, JSON.stringify(p.report, null, 2));
+    if (v.preview) console.log(R.preview(p.printer.profiles, p.report.rollOverrides));
+    else print();
+    return;
+  }
   if (!v.output || !v.output.toLowerCase().endsWith('.3mf')) throw new Error('Choose a .3mf --output path.');
   const output = path.resolve(v.output);
   const report = path.resolve(v.report || output + '.report.json');

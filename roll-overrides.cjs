@@ -8,6 +8,14 @@ const limits = {
   bed_temperature: [0, 120, true], first_layer_bed_temperature: [0, 120, true],
   extrusion_multiplier: [0.1, 2, false], filament_max_volumetric_speed: [0, 100, false]
 };
+const parameterLabels = {
+  temperature: ['Nozzle', '°C'],
+  first_layer_temperature: ['First-layer nozzle', '°C'],
+  bed_temperature: ['Bed', '°C'],
+  first_layer_bed_temperature: ['First-layer bed', '°C'],
+  extrusion_multiplier: ['Extrusion multiplier', '×'],
+  filament_max_volumetric_speed: ['Max volumetric flow', 'mm³/s']
+};
 
 function decodeRoll(spool) {
   if (!spool || !Number.isSafeInteger(spool.id) || spool.archived || !spool.filament) throw new Error('Expected an active Spoolman roll with filament data.');
@@ -106,4 +114,32 @@ function profileYAML(roll, preset, filamentSettings) {
   ].join('\n');
 }
 
-module.exports = { decodeRoll, fetchRoll, rollIds, appliedValues, profileYAML };
+function changedSettings(values, baseSettings) {
+  const changes = [];
+  for (const [setting, [label, unit]] of Object.entries(parameterLabels)) {
+    if (!Object.hasOwn(values, setting) || values[setting] === baseSettings[setting]) continue;
+    changes.push({ setting, label, unit, from: baseSettings[setting], to: values[setting] });
+  }
+  return changes;
+}
+
+function preview(profiles, rollOverrides) {
+  const blocks = profiles.flatMap((preset, index) => {
+    if (!preset) return [];
+    const tool = index + 1;
+    const roll = rollOverrides.find(entry => entry.tool === tool);
+    const heading = roll ? `T${tool} · Spool #${roll.spool}${roll.filament ? ' · ' + roll.filament : ''}` : `T${tool} · Base preset only`;
+    const lines = [heading, `  Base preset: ${preset.material.name}`];
+    if (roll?.changes.length) {
+      for (const { label, from, to, unit } of roll.changes) {
+        lines.push(`  ${label}: ${from ?? 'unset'} → ${to} ${unit}`);
+      }
+    } else if (roll) {
+      lines.push('  All settings match the base preset.');
+    }
+    return [lines.join('\n')];
+  });
+  return blocks.join('\n\n');
+}
+
+module.exports = { decodeRoll, fetchRoll, rollIds, appliedValues, profileYAML, changedSettings, preview };

@@ -102,8 +102,9 @@ function plan(model, data, options = {}) {
     if (!roll || roll.id !== id) throw new Error(`Could not resolve Spoolman roll #${id} for T${tool}.`);
     if (!preset) throw new Error(`Choose a base filament preset for T${tool} before selecting roll #${id}.`);
     const values = R.appliedValues(roll, preset, printer.project3.configuration.filament_settings);
+    const changes = R.changedSettings(values, preset.filament);
     printer.profiles[tool - 1] = { ...preset, filament: { ...preset.filament, ...values } };
-    return { tool, spool: id, filament: roll.name, basePreset: preset.material.name, values, updatedAt: roll.updatedAt };
+    return { tool, spool: id, filament: roll.name, basePreset: preset.material.name, values, changes, updatedAt: roll.updatedAt };
   });
   const changes = C.settingsChanges(model, printer, map);
   return { printer, map, report: { source: summary(model), target: { slicer: data.slicerVersion, vendorVersion: data.vendorVersion, printer: data.printerName, toolCount: 8, nozzle: '0.4 HF', activeTools: [...new Set(assignments.map((a) => a.tool))], processPreset: printer.project3.preset.print.name, layerHeight: printer.project3.configuration.print_settings.layer_height }, assignments, preservedProcess: preserved, settingsChanges: changes, rollOverrides, selectedBed: model.selectedBed || null, validation: { passed: false, reason: 'Not yet validated' } } };
