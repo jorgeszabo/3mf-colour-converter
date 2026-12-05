@@ -70,7 +70,7 @@ model tools; support settings must still be configured deliberately.
 In Filament Library, open a Spoolman roll, choose **Overrides**, and save the
 values you tested on the CORE One INDX with a 0.4 mm HF nozzle. Blank fields
 inherit the selected preset. Connect manufacturer guidance stays on the
-filament record. The optional **Tested on build plate** field describes the
+filament record. The optional **Build plate** field describes the
 test conditions. The preview and conversion report show it for reference.
 
 To use those settings, add `"rolls": {"3": 72}` to the conversion mapping to
